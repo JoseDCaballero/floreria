@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { obtenerRamo } from "@/lib/db";
 import { FLOR_POR_ID, LISTON_POR_ID, PAPEL_POR_ID, describirFlores } from "@/lib/flores";
+import { ETIQUETAS_CALIFICACION, estrellasTexto, nombreRamo } from "@/lib/tipos";
 import { RamoSVG } from "@/components/RamoSVG";
 import { fechaBonita } from "@/components/TarjetaRamo";
 
@@ -21,18 +22,17 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="detalle">
-      <RamoSVG flores={ramo.flores} papel={ramo.papel} liston={ramo.liston} className="detalle-svg" titulo={ramo.nombre} />
+      <RamoSVG flores={ramo.flores} papel={ramo.papel} liston={ramo.liston} className="detalle-svg" titulo={nombreRamo(ramo)} />
       <div className="detalle-info">
-        <p className="numero">Ramo #{ramo.id}</p>
-        <h1>{ramo.nombre}</h1>
-        <p>
-          Armado por <strong>{ramo.autor}</strong> el {fechaBonita(ramo.creado_en)}
-        </p>
-        {(ramo.para || ramo.mensaje) && (
-          <blockquote className="tarjetita">
-            {ramo.para && <p className="para">Para {ramo.para}:</p>}
-            {ramo.mensaje && <p>{ramo.mensaje}</p>}
-          </blockquote>
+        <p className="numero">Ramo #{ramo.id} · {fechaBonita(ramo.creado_en)}</p>
+        <h1>{nombreRamo(ramo)}</h1>
+        {ramo.calificacion !== null ? (
+          <p className="calificacion-detalle">
+            <span className="estrellas-texto grande">{estrellasTexto(ramo.calificacion)}</span>
+            <span>{ETIQUETAS_CALIFICACION[ramo.calificacion]}</span>
+          </p>
+        ) : (
+          <p className="sin-calificar">Sin calificar</p>
         )}
         <h3>Lleva</h3>
         <ul className="lista-flores">
@@ -43,11 +43,6 @@ async function Detalle({ params }: { params: Promise<{ id: string }> }) {
         <p>
           Papel {PAPEL_POR_ID[ramo.papel]?.nombre.toLowerCase()} con listón {LISTON_POR_ID[ramo.liston]?.nombre.toLowerCase()}.
         </p>
-        {ramo.pedido && ramo.estrellas !== null && (
-          <p className="calificacion">
-            Pedido de {ramo.pedido.cliente} para {ramo.pedido.ocasion}: <span className="estrellas-texto">{"★".repeat(ramo.estrellas)}{"☆".repeat(3 - ramo.estrellas)}</span>
-          </p>
-        )}
         <div className="acciones">
           <Link href="/" className="boton">Armar uno nuevo</Link>
           <Link href="/galeria" className="boton secundario">Galería</Link>

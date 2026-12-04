@@ -24,18 +24,19 @@ function destino() {
 
 export const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS ramos (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    nombre     TEXT    NOT NULL,
-    autor      TEXT    NOT NULL DEFAULT 'Anónimo',
-    para       TEXT    NOT NULL DEFAULT '',
-    mensaje    TEXT    NOT NULL DEFAULT '',
-    papel      TEXT    NOT NULL,
-    liston     TEXT    NOT NULL,
-    flores     TEXT    NOT NULL,          -- JSON con cada flor y su posición
-    total      INTEGER NOT NULL,          -- número de flores
-    pedido     TEXT,                      -- JSON del pedido (modo pedidos)
-    estrellas  INTEGER,                   -- 0-3 si fue un pedido
-    creado_en  TEXT    NOT NULL DEFAULT (datetime('now'))
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre       TEXT    NOT NULL DEFAULT '',
+    autor        TEXT    NOT NULL DEFAULT '',   -- ya no se usa (versiones anteriores)
+    para         TEXT    NOT NULL DEFAULT '',   -- ya no se usa
+    mensaje      TEXT    NOT NULL DEFAULT '',   -- ya no se usa
+    papel        TEXT    NOT NULL,
+    liston       TEXT    NOT NULL,
+    flores       TEXT    NOT NULL,              -- JSON con cada flor y su posición
+    total        INTEGER NOT NULL,              -- número de flores
+    pedido       TEXT,                          -- ya no se usa
+    estrellas    INTEGER,                       -- ya no se usa
+    calificacion INTEGER CHECK (calificacion BETWEEN 1 AND 5), -- 1 a 5 estrellas
+    creado_en    TEXT    NOT NULL DEFAULT (datetime('now'))
   )`;
 
 let listo: Promise<Client> | null = null;
@@ -48,6 +49,11 @@ function getDb() {
     }
     const c = createClient({ url: d.url, authToken: "authToken" in d ? d.authToken : undefined });
     await c.execute(ESQUEMA);
+    // migración: bases creadas antes de que existiera la calificación
+    const cols = await c.execute("PRAGMA table_info(ramos)");
+    if (!cols.rows.some((r) => r.name === "calificacion")) {
+      await c.execute("ALTER TABLE ramos ADD COLUMN calificacion INTEGER CHECK (calificacion BETWEEN 1 AND 5)");
+    }
     await c.execute("CREATE INDEX IF NOT EXISTS idx_ramos_creado ON ramos (creado_en DESC)");
     return c;
   })().catch((e) => {
@@ -74,22 +80,19 @@ export type Fila = {
   total: number;
   pedido: string | null;
   estrellas: number | null;
+  calificacion: number | null;
   creado_en: string;
 };
 
 function aRamo(f: Fila): Ramo {
   return {
     id: Number(f.id),
-    nombre: f.nombre,
-    autor: f.autor,
-    para: f.para,
-    mensaje: f.mensaje,
+    nombre: f.nombre === "Ramo sin nombre" ? "" : f.nombre,
     papel: f.papel,
     liston: f.liston,
     flores: JSON.parse(f.flores),
     total: Number(f.total),
-    pedido: f.pedido ? JSON.parse(f.pedido) : null,
-    estrellas: f.estrellas === null ? null : Number(f.estrellas),
+    calificacion: f.calificacion === null ? null : Number(f.calificacion),
     creado_en: f.creado_en,
   };
 }
@@ -97,14 +100,9 @@ function aRamo(f: Fila): Ramo {
 export async function guardarRamo(r: RamoNuevo): Promise<Ramo> {
   const db = await getDb();
   const res = await db.execute({
-    sql: `INSERT INTO ramos (nombre, autor, para, mensaje, papel, liston, flores, total, pedido, estrellas)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
-    args: [
-      r.nombre, r.autor, r.para, r.mensaje, r.papel, r.liston,
-      JSON.stringify(r.flores), r.flores.length,
-      r.pedido ? JSON.stringify(r.pedido) : null,
-      r.estrellas ?? null,
-    ] satisfies InValue[],
+    // nombre se manda vacío a propósito: en tablas creadas por versiones anteriores es NOT NULL sin default
+    sql: `INSERT INTO ramos (nombre, papel, liston, flores, total, calificacion) VALUES ('', ?, ?, ?, ?, ?) RETURNING *`,
+    args: [r.papel, r.liston, JSON.stringify(r.flores), r.flores.length, r.calificacion] satisfies InValue[],
   });
   return aRamo(res.rows[0] as unknown as Fila);
 }
@@ -143,24 +141,31 @@ export async function estadisticas() {
 export async function estadisticasCompletas() {
   await connection();
   const db = await getDb();
-  const [gen, autores, flores] = await Promise.all([
+  const [gen, dist, flores] = await Promise.all([
     db.execute(`SELECT COUNT(*) AS ramos, COALESCE(SUM(total), 0) AS flores,
-                       COUNT(pedido) AS pedidos, AVG(estrellas) AS promedio,
-                       SUM(CASE WHEN estrellas = 3 THEN 1 ELSE 0 END) AS perfectos
+                       COUNT(calificacion) AS calificados, AVG(calificacion) AS promedio
                 FROM ramos`),
-    db.execute(`SELECT autor, COUNT(*) AS ramos FROM ramos GROUP BY autor ORDER BY ramos DESC, autor LIMIT 8`),
-    db.execute(`SELECT json_extract(j.value, '$.tipo') AS tipo, COUNT(*) AS n
+    db.execute(`SELECT calificacion AS c, COUNT(*) AS n FROM ramos WHERE calificacion IS NOT NULL GROUP BY calificacion`),
+    db.execute(`SELECT json_extract(j.value, '$.tipo') AS tipo, COUNT(*) AS n,
+                       AVG(ramos.calificacion) AS promedio
                 FROM ramos, json_each(ramos.flores) AS j
                 GROUP BY tipo ORDER BY n DESC`),
   ]);
   const g = gen.rows[0];
+  const porCalificacion = [1, 2, 3, 4, 5].map((c) => ({
+    c,
+    n: Number(dist.rows.find((r) => Number(r.c) === c)?.n ?? 0),
+  }));
   return {
     ramos: Number(g.ramos),
     flores: Number(g.flores),
-    pedidos: Number(g.pedidos),
-    perfectos: Number(g.perfectos ?? 0),
+    calificados: Number(g.calificados),
     promedio: g.promedio === null ? null : Number(g.promedio),
-    autores: autores.rows.map((r) => ({ autor: String(r.autor), ramos: Number(r.ramos) })),
-    porFlor: flores.rows.map((r) => ({ tipo: String(r.tipo), n: Number(r.n) })),
+    porCalificacion,
+    porFlor: flores.rows.map((r) => ({
+      tipo: String(r.tipo),
+      n: Number(r.n),
+      promedio: r.promedio === null ? null : Number(r.promedio),
+    })),
   };
 }

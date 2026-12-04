@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { FlorIcono } from "./FlorSVG";
 import { RamoSVG } from "./RamoSVG";
 import {
-  FLORES, FLOR_POR_ID, LIENZO, LISTONES, MAX_FLORES, PAPELES, PAPEL_POR_ID, describirFlores,
+  FLORES, FLOR_POR_ID, LIENZO, LISTONES, MAX_FLORES, PAPELES,
 } from "@/lib/flores";
-import { generarPedido, revisarPedido } from "@/lib/pedidos";
-import type { FlorColocada, Pedido, Ramo } from "@/lib/tipos";
+import { ETIQUETAS_CALIFICACION, nombreRamo, type FlorColocada, type Ramo } from "@/lib/tipos";
 
 let contador = 0;
 const nuevoUid = () => `u${Date.now().toString(36)}${(contador++).toString(36)}`;
@@ -39,13 +38,42 @@ function crearFlor(tipo: string, color: string): FlorColocada {
   };
 }
 
-function Estrellas({ n, total = 3 }: { n: number; total?: number }) {
+function Estrellas({ n }: { n: number }) {
   return (
-    <span className="estrellas" aria-label={`${n} de ${total} estrellas`}>
-      {Array.from({ length: total }, (_, i) => (
-        <span key={i} className={i < n ? "llena" : ""}>★</span>
+    <span className="estrellas" aria-label={`${n} de 5 estrellas`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <span key={i} className={i <= n ? "llena" : ""}>★</span>
       ))}
     </span>
+  );
+}
+
+/** Selector de 1 a 5 estrellas. */
+function Calificar({ valor, onChange }: { valor: number; onChange: (n: number) => void }) {
+  const [hover, setHover] = useState(0);
+  const mostrado = hover || valor;
+  return (
+    <div className="calificar">
+      <div className="calificar-estrellas" role="radiogroup" aria-label="Calificación del ramo" onMouseLeave={() => setHover(0)}>
+        {[1, 2, 3, 4, 5].map((i) => (
+          <button
+            key={i}
+            type="button"
+            role="radio"
+            aria-checked={valor === i}
+            aria-label={`${i} estrella${i > 1 ? "s" : ""}: ${ETIQUETAS_CALIFICACION[i]}`}
+            className={i <= mostrado ? "llena" : ""}
+            onMouseEnter={() => setHover(i)}
+            onFocus={() => setHover(i)}
+            onBlur={() => setHover(0)}
+            onClick={() => onChange(i)}
+          >
+            ★
+          </button>
+        ))}
+      </div>
+      <p className="calificar-etiqueta">{mostrado ? ETIQUETAS_CALIFICACION[mostrado] : "Toca las estrellas"}</p>
+    </div>
   );
 }
 
@@ -57,13 +85,7 @@ export default function Juego() {
   const [colorElegido, setColorElegido] = useState<Record<string, string>>({});
   const [dato, setDato] = useState<string | null>(null);
 
-  const [modo, setModo] = useState<"libre" | "pedido">("libre");
-  const [pedido, setPedido] = useState<Pedido | null>(null);
-
-  const [nombre, setNombre] = useState("");
-  const [autor, setAutor] = useState("");
-  const [para, setPara] = useState("");
-  const [mensaje, setMensaje] = useState("");
+  const [calificacion, setCalificacion] = useState(0);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guardado, setGuardado] = useState<Ramo | null>(null);
@@ -71,18 +93,7 @@ export default function Juego() {
   const svgRef = useRef<SVGSVGElement>(null);
   const arrastre = useRef<{ uid: string; dx: number; dy: number } | null>(null);
 
-  useEffect(() => {
-    try {
-      const a = localStorage.getItem("floreria:autor");
-      // localStorage solo existe en el navegador: se lee después de hidratar
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (a) setAutor(a);
-    } catch {}
-  }, []);
-
   const flor = flores.find((f) => f.uid === seleccion) ?? null;
-  const revision = useMemo(() => (pedido && modo === "pedido" ? revisarPedido(pedido, flores, papel) : null), [pedido, modo, flores, papel]);
-
   const actualizar = useCallback((uid: string, cambios: Partial<FlorColocada>) => {
     setFlores((fs) => fs.map((f) => (f.uid === uid ? { ...f, ...cambios } : f)));
   }, []);
@@ -209,35 +220,22 @@ export default function Juego() {
     setSeleccion(null);
   }
 
-  function cambiarModo(m: "libre" | "pedido") {
-    setModo(m);
-    if (m === "pedido" && !pedido) setPedido(generarPedido());
-  }
-
   async function guardar() {
     if (flores.length === 0) {
       setError("Agrega al menos una flor a tu ramo.");
       return;
     }
+    if (!calificacion) {
+      setError("Califica tu ramo antes de guardarlo ⭐");
+      return;
+    }
     setGuardando(true);
     setError(null);
     try {
-      try {
-        localStorage.setItem("floreria:autor", autor);
-      } catch {}
       const res = await fetch("/api/ramos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nombre: nombre || (modo === "pedido" && pedido ? `Pedido de ${pedido.cliente}` : ""),
-          autor,
-          para: para || (modo === "pedido" && pedido ? pedido.cliente : ""),
-          mensaje,
-          papel,
-          liston,
-          flores,
-          pedido: modo === "pedido" ? pedido : null,
-        }),
+        body: JSON.stringify({ papel, liston, flores, calificacion }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "No se pudo guardar");
@@ -253,10 +251,7 @@ export default function Juego() {
     setGuardado(null);
     setFlores([]);
     setSeleccion(null);
-    setNombre("");
-    setPara("");
-    setMensaje("");
-    if (modo === "pedido") setPedido(generarPedido());
+    setCalificacion(0);
   }
 
   return (
@@ -343,47 +338,7 @@ export default function Juego() {
 
       {/* ---------- panel ---------- */}
       <aside className="panel">
-        <div className="pestanas" role="tablist">
-          <button role="tab" aria-selected={modo === "libre"} className={modo === "libre" ? "activa" : ""} onClick={() => cambiarModo("libre")}>
-            Ramo libre
-          </button>
-          <button role="tab" aria-selected={modo === "pedido"} className={modo === "pedido" ? "activa" : ""} onClick={() => cambiarModo("pedido")}>
-            Modo pedidos
-          </button>
-        </div>
-
-        {modo === "pedido" && pedido && revision && (
-          <div className="pedido">
-            <p className="pedido-titulo">
-              <strong>{pedido.cliente}</strong> quiere un ramo para {pedido.ocasion}:
-            </p>
-            <ul>
-              {pedido.requisitos.map((r, i) => {
-                const l = revision.lineas[i];
-                return (
-                  <li key={i} className={l.ok ? "ok" : ""}>
-                    <span>{l.ok ? "✅" : "⬜"}</span> {describirFlores(r.tipo, r.color, r.cantidad)}
-                    <small> ({l.tiene}/{l.quiere})</small>
-                  </li>
-                );
-              })}
-              <li className={revision.papelOk ? "ok" : ""}>
-                <span>{revision.papelOk ? "✅" : "⬜"}</span> Papel {PAPEL_POR_ID[pedido.papel].nombre.toLowerCase()}
-              </li>
-            </ul>
-            {revision.sobrantes > 0 && (
-              <p className="aviso">
-                Tienes {revision.sobrantes} flor{revision.sobrantes > 1 ? "es" : ""} que no pidió (el relleno sí se vale).
-              </p>
-            )}
-            <div className="pedido-pie">
-              <Estrellas n={revision.estrellas} />
-              <button onClick={() => setPedido(generarPedido())}>Otro pedido</button>
-            </div>
-          </div>
-        )}
-
-        <h3>Papel</h3>
+        <h3 className="primero">Papel</h3>
         <div className="colores">
           {PAPELES.map((p) => (
             <button key={p.id} className={`chip ${papel === p.id ? "activa" : ""}`} onClick={() => setPapel(p.id)} title={p.nombre}>
@@ -403,16 +358,11 @@ export default function Juego() {
           ))}
         </div>
 
-        <h3>Tarjeta</h3>
-        <div className="formulario">
-          <input placeholder="Nombre del ramo (ej. Amanecer)" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} />
-          <input placeholder="Tu nombre" value={autor} onChange={(e) => setAutor(e.target.value)} maxLength={40} />
-          <input placeholder="Para…" value={para} onChange={(e) => setPara(e.target.value)} maxLength={40} />
-          <textarea placeholder="Mensaje de la tarjeta" value={mensaje} onChange={(e) => setMensaje(e.target.value)} maxLength={280} rows={3} />
-        </div>
+        <h3>Califica tu ramo</h3>
+        <Calificar valor={calificacion} onChange={(n) => { setCalificacion(n); setError(null); }} />
         {error && <p className="error">{error}</p>}
         <button className="guardar" onClick={guardar} disabled={guardando || flores.length === 0}>
-          {guardando ? "Guardando…" : modo === "pedido" ? "Entregar pedido 💐" : "Guardar ramo 💐"}
+          {guardando ? "Guardando…" : "Guardar ramo 💐"}
         </button>
       </aside>
 
@@ -422,11 +372,11 @@ export default function Juego() {
             <h2 id="titulo-guardado">¡Ramo guardado!</h2>
             <RamoSVG flores={guardado.flores} papel={guardado.papel} liston={guardado.liston} className="ramo-mini" />
             <p>
-              <strong>{guardado.nombre}</strong> es el ramo #{guardado.id} de la florería.
+              <strong>{nombreRamo(guardado)}</strong> quedó guardado con:
             </p>
-            {guardado.estrellas !== null && (
+            {guardado.calificacion !== null && (
               <p className="calificacion">
-                {guardado.pedido?.cliente} te calificó: <Estrellas n={guardado.estrellas} />
+                <Estrellas n={guardado.calificacion} /> <span>{ETIQUETAS_CALIFICACION[guardado.calificacion]}</span>
               </p>
             )}
             <div className="acciones">

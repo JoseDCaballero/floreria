@@ -1,13 +1,17 @@
 # 💐 Florería — juego para armar ramos
 
-Juego web para armar ramos de flores. Eliges flores de la paleta, las arrastras dentro del ramo, cambias el papel y el listón, escribes una tarjeta y lo guardas. **Todos los ramos se guardan en un archivo SQLite** (`floreria.sqlite`) y se pueden ver en la galería.
+Juego web para armar ramos de flores. Eliges flores de la paleta, las arrastras dentro del ramo, cambias el papel y el listón, **calificas tu ramo de 1 a 5 estrellas** y lo guardas. **Todos los ramos se guardan en SQLite** con su calificación, y se pueden ver en la galería.
 
 ## Cómo se juega
 
-- **Ramo libre:** arma lo que quieras y guárdalo.
-- **Modo pedidos:** un cliente te pide un ramo (por ejemplo, “3 rosas rojas, 2 margaritas, papel crema”). Mientras armas, la lista se va marcando y al entregar te califica de 0 a 3 estrellas. El relleno (nube y eucalipto) no te quita puntos.
+- Toca una flor de la paleta para agregarla (los circulitos cambian el color).
 - Toca una flor del ramo para seleccionarla: puedes girarla, cambiarle el tamaño, duplicarla, mandarla atrás o quitarla (también con la tecla Suprimir).
 - **🎲 Sorpréndeme** arma un ramo al azar y **✨ Acomodar** reparte las flores en forma de domo.
+- Antes de guardar hay que **calificar el ramo**: 1 Meh · 2 Bonito · 3 Muy bonito · 4 Precioso · 5 ¡Obra maestra!
+
+### Pantalla secreta
+
+En **`/secreto`** (no aparece en el menú ni en buscadores) se ven todos los ramos con su calificación, la calificación promedio, cuántos ramos hay de cada calificación, las flores más usadas (con la calificación promedio de los ramos que las llevan) y un botón para descargar el `.sqlite`.
 
 ### Flores disponibles (16)
 
@@ -17,7 +21,7 @@ Rosa, jazmín, clavel, margarita, girasol, tulipán, lirio, gerbera, peonía, ce
 
 - **Next.js 16** (App Router) + **TypeScript** + **React 19**
 - **SQLite** con [`@libsql/client`](https://github.com/tursodatabase/libsql-client-ts)
-- API: `GET /api/ramos` (lista), `POST /api/ramos` (guarda) y `GET /api/ramos/descargar` (descarga un archivo `.sqlite` con todos los ramos). El servidor valida cada ramo y calcula las estrellas, así que no se puede hacer trampa desde el navegador.
+- API: `GET /api/ramos` (lista), `POST /api/ramos` (guarda; exige `calificacion` de 1 a 5) y `GET /api/ramos/descargar` (descarga un archivo `.sqlite` con todos los ramos). El servidor valida cada ramo antes de guardarlo.
 
 ### ¿Dónde se guardan los ramos?
 
@@ -29,7 +33,7 @@ Rosa, jazmín, clavel, margarita, girasol, tulipán, lirio, gerbera, peonía, ce
 
 En cualquier caso, el botón **⬇️ Descargar todos (.sqlite)** de la galería te da un archivo `.sqlite` con todos los ramos, que puedes abrir con [DB Browser for SQLite](https://sqlitebrowser.org/).
 
-La tabla `ramos` guarda: nombre, autor, para, mensaje, papel, listón, las flores con su posición (JSON), el total de flores, el pedido (si lo hubo), las estrellas y la fecha.
+La tabla `ramos` guarda: papel, listón, las flores con su posición (JSON), el total de flores, la **calificación (1 a 5)** y la fecha. Si la base se creó con una versión anterior, la columna `calificacion` se agrega sola al arrancar; los ramos viejos aparecen como “Sin calificar”.
 
 ## Correr en tu computadora
 

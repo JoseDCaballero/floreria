@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { estadisticasCompletas, listarRamos } from "@/lib/db";
 import { FLOR_POR_ID, LISTON_POR_ID, PAPEL_POR_ID, describirFlores } from "@/lib/flores";
+import { ETIQUETAS_CALIFICACION, estrellasTexto, nombreRamo } from "@/lib/tipos";
 import { RamoSVG } from "@/components/RamoSVG";
 import { FlorIcono } from "@/components/FlorSVG";
 
@@ -20,14 +21,20 @@ function fechaHora(iso: string) {
 async function Resumen() {
   const s = await estadisticasCompletas();
   const max = s.porFlor[0]?.n ?? 1;
+  const maxCal = Math.max(1, ...s.porCalificacion.map((c) => c.n));
   return (
     <section className="secreto-resumen">
       <div className="cifras">
         <div><strong>{s.ramos}</strong><span>ramos</span></div>
         <div><strong>{s.flores}</strong><span>flores usadas</span></div>
-        <div><strong>{s.pedidos}</strong><span>pedidos entregados</span></div>
-        <div><strong>{s.promedio === null ? "—" : s.promedio.toFixed(1)}</strong><span>estrellas promedio</span></div>
-        <div><strong>{s.perfectos}</strong><span>pedidos perfectos ★★★</span></div>
+        <div>
+          <strong>{s.promedio === null ? "—" : s.promedio.toFixed(1)} <small className="estrellas-texto">★</small></strong>
+          <span>calificación promedio</span>
+        </div>
+        <div>
+          <strong>{s.porCalificacion[4].n}</strong>
+          <span>obras maestras ★★★★★</span>
+        </div>
       </div>
       <div className="secreto-columnas">
         <div className="caja">
@@ -40,18 +47,25 @@ async function Resumen() {
                 <span className="barra-nombre">{FLOR_POR_ID[f.tipo]?.nombre ?? f.tipo}</span>
                 <span className="barra"><span style={{ width: `${(f.n / max) * 100}%` }} /></span>
                 <span className="barra-n">{f.n}</span>
+                <span className="barra-prom" title="Calificación promedio de los ramos que la usan">
+                  {f.promedio === null ? "—" : `${f.promedio.toFixed(1)}★`}
+                </span>
               </li>
             ))}
           </ul>
         </div>
         <div className="caja">
-          <h3>Floristas más activos</h3>
-          {s.autores.length === 0 && <p className="stats">Nadie todavía.</p>}
-          <ol className="autores">
-            {s.autores.map((a) => (
-              <li key={a.autor}><span>{a.autor}</span><strong>{a.ramos}</strong></li>
+          <h3>Calificaciones</h3>
+          <ul className="barras calificaciones">
+            {[...s.porCalificacion].reverse().map((c) => (
+              <li key={c.c}>
+                <span className="estrellas-texto">{estrellasTexto(c.c)}</span>
+                <span className="barra"><span style={{ width: `${(c.n / maxCal) * 100}%` }} /></span>
+                <span className="barra-n">{c.n}</span>
+              </li>
             ))}
-          </ol>
+          </ul>
+          {s.ramos > s.calificados && <p className="stats">{s.ramos - s.calificados} sin calificar (de antes)</p>}
         </div>
       </div>
     </section>
@@ -79,16 +93,18 @@ async function Lista({ searchParams }: { searchParams: Promise<{ pagina?: string
           return (
             <article key={r.id} className="secreto-ramo">
               <Link href={`/ramo/${r.id}`} className="secreto-svg">
-                <RamoSVG flores={r.flores} papel={r.papel} liston={r.liston} titulo={r.nombre} />
+                <RamoSVG flores={r.flores} papel={r.papel} liston={r.liston} titulo={nombreRamo(r)} />
               </Link>
               <div className="secreto-datos">
                 <p className="numero">#{r.id} · {fechaHora(r.creado_en)}</p>
-                <h3><Link href={`/ramo/${r.id}`}>{r.nombre}</Link></h3>
-                <p>
-                  <strong>{r.autor}</strong>
-                  {r.para ? <> → para <strong>{r.para}</strong></> : null}
-                </p>
-                {r.mensaje && <p className="secreto-mensaje">“{r.mensaje}”</p>}
+                <h3><Link href={`/ramo/${r.id}`}>{nombreRamo(r)}</Link></h3>
+                {r.calificacion !== null ? (
+                  <p>
+                    <span className="estrellas-texto">{estrellasTexto(r.calificacion)}</span> {ETIQUETAS_CALIFICACION[r.calificacion]}
+                  </p>
+                ) : (
+                  <p className="sin-calificar">Sin calificar</p>
+                )}
                 <p className="secreto-flores">
                   {[...conteo.values()]
                     .map((c) => describirFlores(c.tipo, FLOR_POR_ID[c.tipo]?.colores.length > 1 ? c.color : null, c.n))
@@ -97,12 +113,6 @@ async function Lista({ searchParams }: { searchParams: Promise<{ pagina?: string
                 <p className="stats">
                   Papel {PAPEL_POR_ID[r.papel]?.nombre.toLowerCase()} · listón {LISTON_POR_ID[r.liston]?.nombre.toLowerCase()} · {r.total} flores
                 </p>
-                {r.pedido && r.estrellas !== null && (
-                  <p className="secreto-pedido">
-                    Pedido de {r.pedido.cliente} ({r.pedido.ocasion}):{" "}
-                    <span className="estrellas-texto">{"★".repeat(r.estrellas)}{"☆".repeat(3 - r.estrellas)}</span>
-                  </p>
-                )}
               </div>
             </article>
           );

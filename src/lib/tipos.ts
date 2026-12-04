@@ -8,25 +8,23 @@ export type FlorColocada = {
   escala: number; // 0.6 – 1.6
 };
 
-export type RequisitoPedido = { tipo: string; color: string | null; cantidad: number };
-
-export type Pedido = {
-  cliente: string;
-  ocasion: string;
-  requisitos: RequisitoPedido[];
-  papel: string;
-};
-
 export type RamoNuevo = {
-  nombre: string;
-  autor: string;
-  para: string;
-  mensaje: string;
   papel: string;
   liston: string;
   flores: FlorColocada[];
-  pedido: Pedido | null;
-  estrellas: number | null;
+  calificacion: number; // 1 – 5 estrellas
 };
 
-export type Ramo = RamoNuevo & { id: number; total: number; creado_en: string };
+export type Ramo = Omit<RamoNuevo, "calificacion"> & {
+  calificacion: number | null; // ramos guardados antes de existir la calificación no la tienen
+  id: number;
+  nombre: string; // solo ramos viejos traen nombre; si no, se muestra "Ramo #id"
+  total: number;
+  creado_en: string;
+};
+
+export const ETIQUETAS_CALIFICACION = ["", "Meh", "Bonito", "Muy bonito", "Precioso", "¡Obra maestra!"];
+
+export const nombreRamo = (r: Pick<Ramo, "id" | "nombre">) => r.nombre || `Ramo #${r.id}`;
+
+export const estrellasTexto = (n: number) => "★".repeat(n) + "☆".repeat(5 - n);

@@ -5,7 +5,7 @@ export default function Inicio() {
     <>
       <div className="intro">
         <h1>Arma tu ramo</h1>
-        <p>Elige flores, arrástralas, cambia el papel y el listón. Guarda tu ramo o atiende pedidos de clientes y gana estrellas.</p>
+        <p>Elige flores, arrástralas, cambia el papel y el listón. Antes de guardarlo, califícalo de 1 a 5 estrellas.</p>
       </div>
       <Juego />
     </>

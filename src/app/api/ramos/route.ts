@@ -1,10 +1,7 @@
 import { guardarRamo, listarRamos } from "@/lib/db";
 import { FLOR_POR_ID, LIENZO, LISTON_POR_ID, MAX_FLORES, PAPEL_POR_ID } from "@/lib/flores";
-import { revisarPedido } from "@/lib/pedidos";
-import type { FlorColocada, Pedido, RamoNuevo } from "@/lib/tipos";
+import type { FlorColocada, RamoNuevo } from "@/lib/tipos";
 
-const texto = (v: unknown, max: number, porDefecto = "") =>
-  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : porDefecto;
 const num = (v: unknown, min: number, max: number, porDefecto: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : porDefecto;
 
@@ -28,22 +25,6 @@ function validarFlores(v: unknown): FlorColocada[] | null {
   return out;
 }
 
-function validarPedido(v: unknown): Pedido | null {
-  if (!v || typeof v !== "object") return null;
-  const p = v as Pedido;
-  if (!Array.isArray(p.requisitos) || p.requisitos.length === 0 || p.requisitos.length > 5) return null;
-  if (!PAPEL_POR_ID[p.papel]) return null;
-  const requisitos = p.requisitos
-    .filter((r) => FLOR_POR_ID[r?.tipo])
-    .map((r) => ({
-      tipo: r.tipo,
-      color: FLOR_POR_ID[r.tipo].colores.some((c) => c.id === r.color) ? r.color : null,
-      cantidad: Math.round(num(r.cantidad, 1, 10, 1)),
-    }));
-  if (requisitos.length === 0) return null;
-  return { cliente: texto(p.cliente, 40, "Cliente"), ocasion: texto(p.ocasion, 60, ""), papel: p.papel, requisitos };
-}
-
 export async function GET() {
   return Response.json(await listarRamos(100));
 }
@@ -59,21 +40,16 @@ export async function POST(request: Request) {
   const flores = validarFlores(body.flores);
   if (!flores) return Response.json({ error: `El ramo debe tener entre 1 y ${MAX_FLORES} flores válidas.` }, { status: 400 });
 
-  const papel = PAPEL_POR_ID[body.papel as string] ? (body.papel as string) : "kraft";
-  const liston = LISTON_POR_ID[body.liston as string] ? (body.liston as string) : "rojo";
-  const pedido = validarPedido(body.pedido);
+  const calificacion = body.calificacion;
+  if (typeof calificacion !== "number" || !Number.isInteger(calificacion) || calificacion < 1 || calificacion > 5) {
+    return Response.json({ error: "Califica tu ramo con 1 a 5 estrellas antes de guardarlo." }, { status: 400 });
+  }
 
   const nuevo: RamoNuevo = {
-    nombre: texto(body.nombre, 60, "Ramo sin nombre"),
-    autor: texto(body.autor, 40, "Anónimo"),
-    para: texto(body.para, 40),
-    mensaje: texto(body.mensaje, 280),
-    papel,
-    liston,
+    papel: PAPEL_POR_ID[body.papel as string] ? (body.papel as string) : "kraft",
+    liston: LISTON_POR_ID[body.liston as string] ? (body.liston as string) : "rojo",
     flores,
-    pedido,
-    // el puntaje se calcula en el servidor para que no se pueda hacer trampa
-    estrellas: pedido ? revisarPedido(pedido, flores, papel).estrellas : null,
+    calificacion,
   };
 
   const ramo = await guardarRamo(nuevo);

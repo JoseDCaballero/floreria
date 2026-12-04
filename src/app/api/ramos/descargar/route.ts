@@ -2,7 +2,19 @@ import { createClient } from "@libsql/client";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ESQUEMA, todasLasFilas } from "@/lib/db";
+import { todasLasFilas } from "@/lib/db";
+
+const ESQUEMA_EXPORTADO = `
+  CREATE TABLE ramos (
+    id           INTEGER PRIMARY KEY,
+    nombre       TEXT    NOT NULL DEFAULT '',
+    papel        TEXT    NOT NULL,
+    liston       TEXT    NOT NULL,
+    flores       TEXT    NOT NULL,   -- JSON con cada flor y su posición
+    total        INTEGER NOT NULL,   -- número de flores
+    calificacion INTEGER,            -- 1 a 5 estrellas
+    creado_en    TEXT    NOT NULL
+  )`;
 
 /** Descarga un archivo .sqlite con TODOS los ramos guardados. */
 export async function GET() {
@@ -12,13 +24,13 @@ export async function GET() {
   const archivo = path.join(os.tmpdir(), `floreria-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`);
   const db = createClient({ url: `file:${archivo}` });
   try {
-    await db.execute(ESQUEMA);
+    await db.execute(ESQUEMA_EXPORTADO);
     if (filas.length) {
       await db.batch(
         filas.map((f) => ({
-          sql: `INSERT INTO ramos (id, nombre, autor, para, mensaje, papel, liston, flores, total, pedido, estrellas, creado_en)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          args: [f.id, f.nombre, f.autor, f.para, f.mensaje, f.papel, f.liston, f.flores, f.total, f.pedido, f.estrellas, f.creado_en],
+          sql: `INSERT INTO ramos (id, nombre, papel, liston, flores, total, calificacion, creado_en)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [f.id, f.nombre, f.papel, f.liston, f.flores, f.total, f.calificacion, f.creado_en],
         })),
         "write"
       );
