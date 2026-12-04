@@ -138,3 +138,29 @@ export async function estadisticas() {
   const f = res.rows[0];
   return { total: Number(f.total), flores: Number(f.flores) };
 }
+
+/** Números para la pantalla secreta. */
+export async function estadisticasCompletas() {
+  await connection();
+  const db = await getDb();
+  const [gen, autores, flores] = await Promise.all([
+    db.execute(`SELECT COUNT(*) AS ramos, COALESCE(SUM(total), 0) AS flores,
+                       COUNT(pedido) AS pedidos, AVG(estrellas) AS promedio,
+                       SUM(CASE WHEN estrellas = 3 THEN 1 ELSE 0 END) AS perfectos
+                FROM ramos`),
+    db.execute(`SELECT autor, COUNT(*) AS ramos FROM ramos GROUP BY autor ORDER BY ramos DESC, autor LIMIT 8`),
+    db.execute(`SELECT json_extract(j.value, '$.tipo') AS tipo, COUNT(*) AS n
+                FROM ramos, json_each(ramos.flores) AS j
+                GROUP BY tipo ORDER BY n DESC`),
+  ]);
+  const g = gen.rows[0];
+  return {
+    ramos: Number(g.ramos),
+    flores: Number(g.flores),
+    pedidos: Number(g.pedidos),
+    perfectos: Number(g.perfectos ?? 0),
+    promedio: g.promedio === null ? null : Number(g.promedio),
+    autores: autores.rows.map((r) => ({ autor: String(r.autor), ramos: Number(r.ramos) })),
+    porFlor: flores.rows.map((r) => ({ tipo: String(r.tipo), n: Number(r.n) })),
+  };
+}

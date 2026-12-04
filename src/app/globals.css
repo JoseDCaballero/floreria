@@ -217,3 +217,37 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 .stats-fila { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
 .stats-fila .stats { margin: 0; }
 .aviso-almacen { background: #fff4d6; border: 1px solid #f0d58a; border-radius: 10px; padding: 10px 14px; font-size: 0.9rem; }
+
+/* pantalla secreta */
+.secreto h1 { margin: 0; }
+.secreto-resumen { margin-bottom: 26px; }
+.cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.cifras div { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px 14px; display: grid; }
+.cifras strong { font-family: var(--serif); font-size: 1.9rem; line-height: 1.1; }
+.cifras span { color: var(--suave); font-size: 0.85rem; }
+.secreto-columnas { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+.caja { background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 14px 16px; }
+.caja h3 { margin: 0 0 10px; font-size: 1.05rem; }
+.barras { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.barras li { display: grid; grid-template-columns: 26px 100px 1fr 36px; align-items: center; gap: 8px; font-size: 0.88rem; }
+.barra { height: 10px; background: #f1e6d8; border-radius: 99px; overflow: hidden; }
+.barra span { display: block; height: 100%; background: var(--acento); border-radius: 99px; }
+.barra-n { text-align: right; font-variant-numeric: tabular-nums; color: var(--suave); }
+.autores { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.autores li span { display: inline-block; min-width: 70%; }
+.secreto-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; }
+.secreto-ramo { display: grid; grid-template-columns: 130px 1fr; gap: 14px; background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); padding: 12px; }
+.secreto-svg { display: block; border-radius: 10px; background: radial-gradient(circle at 50% 35%, #fff 0%, #f8efe3 70%); }
+.secreto-svg svg { width: 100%; display: block; }
+.secreto-datos p { margin: 0 0 4px; font-size: 0.9rem; }
+.secreto-datos h3 { margin: 2px 0 4px; font-size: 1.15rem; }
+.secreto-datos h3 a { color: var(--tinta); text-decoration: none; }
+.secreto-mensaje { font-family: var(--serif); font-style: italic; background: #fff; border-left: 3px solid var(--acento); padding: 4px 8px; }
+.secreto-flores { color: var(--tinta); }
+.secreto-pedido { font-size: 0.85rem; }
+.paginas { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; }
+@media (max-width: 720px) {
+  .secreto-columnas { grid-template-columns: 1fr; }
+  .secreto-lista { grid-template-columns: 1fr; }
+  .secreto-ramo { grid-template-columns: 100px 1fr; }
+}
