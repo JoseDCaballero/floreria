@@ -76,6 +76,6 @@ export async function POST(request: Request) {
     estrellas: pedido ? revisarPedido(pedido, flores, papel).estrellas : null,
   };
 
-  const ramo = guardarRamo(nuevo);
+  const ramo = await guardarRamo(nuevo);
   return Response.json(ramo, { status: 201 });
 }

@@ -1,43 +1,68 @@
 import "server-only";
-import Database from "better-sqlite3";
+import { createClient, type Client, type InValue } from "@libsql/client";
 import fs from "node:fs";
 import path from "node:path";
 import { connection } from "next/server";
 import type { Ramo, RamoNuevo } from "./tipos";
 
-// Ruta del archivo .sqlite donde se guardan TODOS los ramos.
-// En producción se puede apuntar a un volumen persistente con DATABASE_PATH.
-const DB_PATH =
-  process.env.DATABASE_PATH ?? path.join(process.cwd(), "data", "floreria.sqlite");
-
-let db: Database.Database | null = null;
-
-function getDb() {
-  if (db) return db;
-  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  db = new Database(DB_PATH);
-  db.pragma("journal_mode = WAL");
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS ramos (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      nombre     TEXT    NOT NULL,
-      autor      TEXT    NOT NULL DEFAULT 'Anónimo',
-      para       TEXT    NOT NULL DEFAULT '',
-      mensaje    TEXT    NOT NULL DEFAULT '',
-      papel      TEXT    NOT NULL,
-      liston     TEXT    NOT NULL,
-      flores     TEXT    NOT NULL,          -- JSON con cada flor y su posición
-      total      INTEGER NOT NULL,          -- número de flores
-      pedido     TEXT,                      -- JSON del pedido (modo pedidos)
-      estrellas  INTEGER,                   -- 0-3 si fue un pedido
-      creado_en  TEXT    NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_ramos_creado ON ramos (creado_en DESC);
-  `);
-  return db;
+/*
+ * ¿Dónde se guardan los ramos?
+ * - En Vercel: en una base SQLite de Turso (variables TURSO_DATABASE_URL y TURSO_AUTH_TOKEN,
+ *   que la integración de Turso en Vercel crea sola).
+ * - En tu computadora o en Docker: en el archivo data/floreria.sqlite (o DATABASE_PATH).
+ * - En Vercel SIN Turso: en /tmp (temporal, se borra; solo para que el juego no truene).
+ */
+function destino() {
+  if (process.env.TURSO_DATABASE_URL) {
+    return { url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN, tipo: "turso" as const };
+  }
+  const archivo = process.env.DATABASE_PATH
+    ?? (process.env.VERCEL ? "/tmp/floreria.sqlite" : path.join(process.cwd(), "data", "floreria.sqlite"));
+  fs.mkdirSync(path.dirname(archivo), { recursive: true });
+  return { url: `file:${archivo}`, archivo, tipo: process.env.VERCEL ? ("temporal" as const) : ("archivo" as const) };
 }
 
-type Fila = {
+export const ESQUEMA = `
+  CREATE TABLE IF NOT EXISTS ramos (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre     TEXT    NOT NULL,
+    autor      TEXT    NOT NULL DEFAULT 'Anónimo',
+    para       TEXT    NOT NULL DEFAULT '',
+    mensaje    TEXT    NOT NULL DEFAULT '',
+    papel      TEXT    NOT NULL,
+    liston     TEXT    NOT NULL,
+    flores     TEXT    NOT NULL,          -- JSON con cada flor y su posición
+    total      INTEGER NOT NULL,          -- número de flores
+    pedido     TEXT,                      -- JSON del pedido (modo pedidos)
+    estrellas  INTEGER,                   -- 0-3 si fue un pedido
+    creado_en  TEXT    NOT NULL DEFAULT (datetime('now'))
+  )`;
+
+let listo: Promise<Client> | null = null;
+
+function getDb() {
+  listo ??= (async () => {
+    const d = destino();
+    if (d.tipo === "temporal") {
+      console.warn("[florería] Sin TURSO_DATABASE_URL: los ramos se guardan en /tmp y se perderán. Conecta Turso en Vercel → Storage.");
+    }
+    const c = createClient({ url: d.url, authToken: "authToken" in d ? d.authToken : undefined });
+    await c.execute(ESQUEMA);
+    await c.execute("CREATE INDEX IF NOT EXISTS idx_ramos_creado ON ramos (creado_en DESC)");
+    return c;
+  })().catch((e) => {
+    listo = null; // reintentar en la siguiente petición
+    throw e;
+  });
+  return listo;
+}
+
+export function tipoAlmacen() {
+  if (process.env.TURSO_DATABASE_URL) return "turso";
+  return process.env.VERCEL ? "temporal" : "archivo";
+}
+
+export type Fila = {
   id: number;
   nombre: string;
   autor: string;
@@ -54,52 +79,62 @@ type Fila = {
 
 function aRamo(f: Fila): Ramo {
   return {
-    ...f,
+    id: Number(f.id),
+    nombre: f.nombre,
+    autor: f.autor,
+    para: f.para,
+    mensaje: f.mensaje,
+    papel: f.papel,
+    liston: f.liston,
     flores: JSON.parse(f.flores),
+    total: Number(f.total),
     pedido: f.pedido ? JSON.parse(f.pedido) : null,
+    estrellas: f.estrellas === null ? null : Number(f.estrellas),
+    creado_en: f.creado_en,
   };
 }
 
-export function guardarRamo(r: RamoNuevo): Ramo {
-  const info = getDb()
-    .prepare(
-      `INSERT INTO ramos (nombre, autor, para, mensaje, papel, liston, flores, total, pedido, estrellas)
-       VALUES (@nombre, @autor, @para, @mensaje, @papel, @liston, @flores, @total, @pedido, @estrellas)`
-    )
-    .run({
-      ...r,
-      flores: JSON.stringify(r.flores),
-      total: r.flores.length,
-      pedido: r.pedido ? JSON.stringify(r.pedido) : null,
-      estrellas: r.estrellas ?? null,
-    });
-  return obtenerRamoSync(Number(info.lastInsertRowid))!;
-}
-
-function obtenerRamoSync(id: number): Ramo | null {
-  const f = getDb().prepare("SELECT * FROM ramos WHERE id = ?").get(id) as Fila | undefined;
-  return f ? aRamo(f) : null;
+export async function guardarRamo(r: RamoNuevo): Promise<Ramo> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `INSERT INTO ramos (nombre, autor, para, mensaje, papel, liston, flores, total, pedido, estrellas)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    args: [
+      r.nombre, r.autor, r.para, r.mensaje, r.papel, r.liston,
+      JSON.stringify(r.flores), r.flores.length,
+      r.pedido ? JSON.stringify(r.pedido) : null,
+      r.estrellas ?? null,
+    ] satisfies InValue[],
+  });
+  return aRamo(res.rows[0] as unknown as Fila);
 }
 
 export async function obtenerRamo(id: number) {
   await connection();
-  return obtenerRamoSync(id);
+  const db = await getDb();
+  const res = await db.execute({ sql: "SELECT * FROM ramos WHERE id = ?", args: [id] });
+  return res.rows[0] ? aRamo(res.rows[0] as unknown as Fila) : null;
 }
 
 export async function listarRamos(limite = 60, offset = 0) {
   await connection();
-  const filas = getDb()
-    .prepare("SELECT * FROM ramos ORDER BY id DESC LIMIT ? OFFSET ?")
-    .all(limite, offset) as Fila[];
-  return filas.map(aRamo);
+  const db = await getDb();
+  const res = await db.execute({ sql: "SELECT * FROM ramos ORDER BY id DESC LIMIT ? OFFSET ?", args: [limite, offset] });
+  return res.rows.map((f) => aRamo(f as unknown as Fila));
+}
+
+/** Todas las filas tal cual están en la base (para exportar). */
+export async function todasLasFilas() {
+  await connection();
+  const db = await getDb();
+  const res = await db.execute("SELECT * FROM ramos ORDER BY id");
+  return res.rows as unknown as Fila[];
 }
 
 export async function estadisticas() {
   await connection();
-  const d = getDb();
-  const { total } = d.prepare("SELECT COUNT(*) AS total FROM ramos").get() as { total: number };
-  const { flores } = d
-    .prepare("SELECT COALESCE(SUM(total), 0) AS flores FROM ramos")
-    .get() as { flores: number };
-  return { total, flores };
+  const db = await getDb();
+  const res = await db.execute("SELECT COUNT(*) AS total, COALESCE(SUM(total), 0) AS flores FROM ramos");
+  const f = res.rows[0];
+  return { total: Number(f.total), flores: Number(f.flores) };
 }

@@ -16,12 +16,20 @@ Rosa, jazmín, clavel, margarita, girasol, tulipán, lirio, gerbera, peonía, ce
 ## Tecnología
 
 - **Next.js 16** (App Router) + **TypeScript** + **React 19**
-- **SQLite** con [`better-sqlite3`](https://github.com/WiseLibs/better-sqlite3)
-- API: `GET /api/ramos` (lista) y `POST /api/ramos` (guarda). El servidor valida cada ramo y calcula las estrellas, así que no se puede hacer trampa desde el navegador.
+- **SQLite** con [`@libsql/client`](https://github.com/tursodatabase/libsql-client-ts)
+- API: `GET /api/ramos` (lista), `POST /api/ramos` (guarda) y `GET /api/ramos/descargar` (descarga un archivo `.sqlite` con todos los ramos). El servidor valida cada ramo y calcula las estrellas, así que no se puede hacer trampa desde el navegador.
 
-### Base de datos
+### ¿Dónde se guardan los ramos?
 
-Por defecto el archivo vive en `data/floreria.sqlite`. Se puede cambiar con la variable `DATABASE_PATH`. La tabla `ramos` guarda: nombre, autor, para, mensaje, papel, listón, las flores con su posición (JSON), el total de flores, el pedido (si lo hubo), las estrellas y la fecha.
+| Dónde corre | Dónde se guarda |
+|---|---|
+| Vercel con Turso conectado | Base SQLite de Turso (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`) |
+| Tu computadora / Docker | Archivo `data/floreria.sqlite` (o la ruta en `DATABASE_PATH`) |
+| Vercel **sin** Turso | `/tmp` (temporal: se pierde). La galería muestra un aviso |
+
+En cualquier caso, el botón **⬇️ Descargar todos (.sqlite)** de la galería te da un archivo `.sqlite` con todos los ramos, que puedes abrir con [DB Browser for SQLite](https://sqlitebrowser.org/).
+
+La tabla `ramos` guarda: nombre, autor, para, mensaje, papel, listón, las flores con su posición (JSON), el total de flores, el pedido (si lo hubo), las estrellas y la fecha.
 
 ## Correr en tu computadora
 
@@ -31,32 +39,17 @@ npm run dev
 # abre http://localhost:3000
 ```
 
-## Publicarlo con una URL pública
+## Publicar en Vercel
 
-Como el juego guarda los ramos en un **archivo** SQLite, necesita un servidor con **disco persistente**. En Vercel o Netlify el archivo se borraría en cada despliegue, así que el proyecto trae un `Dockerfile` listo para un host con volúmenes.
+Vercel no deja escribir archivos en su servidor, por eso en producción se usa **Turso** (SQLite en la nube, con plan gratuito):
 
-### Opción recomendada: Railway
+1. En tu proyecto de Vercel ve a **Storage → Create Database / Browse Marketplace → Turso Cloud**.
+2. Crea la base y **conéctala** al proyecto `floreria`. Vercel agrega solas las variables `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN`.
+3. Vuelve a desplegar (**Deployments → ⋯ → Redeploy**). La tabla se crea sola la primera vez.
 
-1. Entra a [railway.com](https://railway.com) con tu cuenta de GitHub.
-2. **New Project → Deploy from GitHub repo →** elige `floreria`. Railway detecta el `Dockerfile` solo.
-3. En el servicio, agrega un **Volume** montado en **`/data`** (ahí vive `floreria.sqlite`).
-4. En **Settings → Networking**, pulsa **Generate Domain**. Esa es tu URL pública.
+## Otras opciones (Docker)
 
-Cada `git push` a `main` vuelve a desplegar, y los ramos se conservan en el volumen.
-
-### Alternativa: Fly.io
-
-```bash
-fly launch --no-deploy            # usa el Dockerfile
-fly volumes create datos --size 1
-# en fly.toml agrega:
-# [mounts]
-#   source = "datos"
-#   destination = "/data"
-fly deploy
-```
-
-### Con Docker en cualquier servidor
+El `Dockerfile` sirve para hosts con disco persistente (Railway, Fly.io o tu propio servidor). Monta un volumen en `/data`:
 
 ```bash
 docker build -t floreria .
