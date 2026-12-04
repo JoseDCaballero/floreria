@@ -296,7 +296,7 @@ export default function Juego() {
             {flores.length} / {MAX_FLORES} flores
           </span>
           <div className="acciones">
-            <button onClick={acomodar} disabled={flores.length < 2}>✨ Acomodar</button>
+            {*/<button onClick={acomodar} disabled={flores.length < 2}>✨ Acomodar</button>*/}
             <button onClick={vaciar} disabled={!flores.length}>🗑️ Vaciar</button>
           </div>
         </div>
