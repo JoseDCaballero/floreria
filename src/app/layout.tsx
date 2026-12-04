@@ -17,7 +17,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Link>
           <nav>
             <Link href="/">Armar ramo</Link>
-            <Link href="/galeria">Galería</Link>
           </nav>
         </header>
         <main>{children}</main>
