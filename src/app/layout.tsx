@@ -20,7 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </nav>
         </header>
         <main>{children}</main>
-        {/*<footer className="pie">Hecho con flores de código · Todos los ramos se guardan en SQLite</footer>*/}
+        <footer className="pie"></footer>
       </body>
     </html>
   );
